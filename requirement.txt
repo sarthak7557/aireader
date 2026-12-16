@@ -1,0 +1,8 @@
+FastAPI
+Uvicorn
+Chromadb
+sentence-transformers
+numpy
+python-multipart
+sqlalchemy
+psycopg2-binary
