@@ -1,8 +1,10 @@
-FastAPI
-Uvicorn
-Chromadb
+fastapi
+uvicorn
+pgvector
 sentence-transformers
-numpy
 python-multipart
 sqlalchemy
 psycopg2-binary
+python-dotenv
+pymupdf
+python-docx

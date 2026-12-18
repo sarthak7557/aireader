@@ -1,81 +1,49 @@
-from fastapi import APIRouter, FastAPI, HTTPException, status, UploadFile, File, Depends
 from pathlib import Path
-from rag import get_rag_response , set_up_rag
-import asyncio
-import model
+
+from fastapi import Depends, FastAPI, HTTPException, Query, UploadFile
 from sqlalchemy.orm import Session
-from database import Base , engine , get_db
 
-
+import model
+from database import Base, engine, get_db
+from rag import get_rag_response, read_text, set_up_rag
 
 app = FastAPI()
-router= APIRouter()
-
-app.include_router(router)
-
 Base.metadata.create_all(bind=engine)
 
-upload_folder = Path("uploads")
-upload_folder.mkdir(exist_ok=True)
-
-max_file_size=  2 * 1024 * 1024  # 2MP
-alowed_extensions = [".txt", ".pdf", ".docx"]
-allowed_content_types = ["text/plain", "application/pdf", ]
-
-max_file_size=  2 * 1024 * 1024  # 2MP
-alowed_extensions = [".txt", ".pdf", ".docx"]
-allowed_content_types = ["text/plain"]
-
-def write_file(target_path: Path, data: bytes) -> None:
-    target_path.write_bytes(data)
+UPLOAD_DIR = Path("uploads")
+UPLOAD_DIR.mkdir(exist_ok=True)
+MAX_SIZE = 3 * 1024 * 1024                  # 2 MB
+ALLOWED = (".txt", ".pdf", ".docx")
 
 
-@router.post("/upload/",status_code=status.HTTP_201_CREATED)
-async def upload_text_file(db : Session = Depends(get_db),file: UploadFile = File(...)):
-    if not file.filename or not file.filename.lower().endswith(".txt"):
-        raise HTTPException(status_code=400, 
-                            detail="Invalid file type. Only .txt, .pdf, and .docx files are allowed.")
+@app.post("/upload/", status_code=201)
+def upload(file: UploadFile, db: Session = Depends(get_db)):
+    name = Path(file.filename).name         # keeps only the file name, blocks "../" paths
+    if not name.lower().endswith(ALLOWED):
+        raise HTTPException(400, "Only .txt, .pdf and .docx files are allowed")
 
-    if file.content_type not in allowed_content_types:
-        raise HTTPException(status_code=400,
-                            detail="Invalid content type. Only text/plain and application/pdf are allowed.")
-    
-    file_size = await file.read()
-
-
-    if len(file_size) == 0:
-        raise HTTPException(status_code=400, 
-                            detail="Empty file uploaded.")
-    if len(file_size) > max_file_size:
-        raise HTTPException(status_code=413,
-                            detail="File size exceeds the maximum limit of 2MB.")
-
-    file_name = Path(file.filename).name
-    target_path = (upload_folder/file_name).resolve()
-
-    if target_path.parent!=upload_folder.resolve():
-        raise HTTPException(status_code=400,
-                            detail="File already exists.")
+    data = file.file.read()
+    if not data:
+        raise HTTPException(400, "Empty file")
+    if len(data) > MAX_SIZE:
+        raise HTTPException(413, "File is larger than 2 MB")
 
     try:
-        text_context = file_size.decode("utf-8")
-        await set_up_rag(text_context, file_name)
-        await asyncio.to_thread(write_file, target_path, file_size)
+        text = read_text(name.lower(), data)
+    except Exception:
+        raise HTTPException(400, "Could not read the file")
+    if not text.strip():
+        raise HTTPException(400, "No text found in the file")
 
-        db_docs = model.Uploaded_doc(
-        filename = file.filename,
-        filepath = str(target_path)
-        )
-        db.add(db_docs)
-        return{"filename": file_name, "message": "File uploaded and processed successfully."}
-    except UnicodeDecodeError:
-        raise HTTPException(status_code=400,
-                            detail="Failed to decode the file. Ensure it is a valid text file.")
+    count = set_up_rag(db, text, name)            
+    path = UPLOAD_DIR / name
+    path.write_bytes(data)
+    db.add(model.UploadedDoc(filename=name, filepath=str(path), chunk_count=count))
+    return {"filename": name, "chunks": count}
 
-@router.get("/query")
-async def query_rag_system(query: str):
-    try:
-        response = await get_rag_response(query)
-        return {"query": query, "response": response}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+
+@app.get("/query/")
+def query(query: str, top_k: int = Query(5, ge=1, le=20), top_p: float = Query(0.9, gt=0, le=1),
+          db: Session = Depends(get_db)):
+    results = get_rag_response(db, query, top_k, top_p)
+    return {"query": query, "count": len(results), "results": results}
