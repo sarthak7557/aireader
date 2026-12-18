@@ -12,7 +12,7 @@ Base.metadata.create_all(bind=engine)
 
 UPLOAD_DIR = Path("uploads")
 UPLOAD_DIR.mkdir(exist_ok=True)
-MAX_SIZE = 3 * 1024 * 1024                  # 2 MB
+MAX_SIZE = 3 * 1024 * 1024                
 ALLOWED = (".txt", ".pdf", ".docx")
 
 

@@ -19,12 +19,9 @@ def read_text(name, data):
     return data.decode("utf-8")
 
 
-def make_chunks(text, size=200, overlap=50):
-     
-    words = text.split()
-    return [" ".join(words[i:i + size]) for i in range(0, len(words), size - overlap)]
 
-def make_chunks(text, size=200, overlap=50):
+
+def make_chunks(text, size=150, overlap=30):
     chunks, cur = [], []
     for s in re.split(r'\n\s*\n|(?<=[.!?])\s+', text.strip()):
         words = s.split()
