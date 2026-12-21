@@ -43,23 +43,25 @@ def set_up_rag(db, text, file_name):
                 for i, (c, v) in enumerate(zip(chunks, vectors))])
     return len(chunks)
 
-
-def get_rag_response(db, query, top_k=5, top_p=0.9):
-    # Top-k: the k chunks with the smallest cosine distance to the question
+def get_rag_response(db, query, top_k=5, top_p=0.9, file_name=None):
+    # Top-k: get the 5 closest chunks (from one file only, if file_name is given)
     distance = Chunk.embedding.cosine_distance(embedder.encode(query))
-    rows = db.query(Chunk.file_name, Chunk.text, distance.label("distance")) \
-             .order_by(distance).limit(top_k).all()
-    if not rows:
-        return []
+    q = db.query(Chunk.file_name,
+                  Chunk.text,
+                    distance.label("distance"))
+    if file_name:
+        q = q.filter(Chunk.file_name == file_name)
+    rows = q.order_by(distance).limit(top_k).all()
 
-    # Top-p: turn similarities into probabilities and keep chunks until the total reaches p
-    sims = [1 - r.distance for r in rows]
-    weights = [math.exp(s / 0.1) for s in sims]
-    total_weight = sum(weights)
-    picked, total = [], 0
-    for row, sim, w in zip(rows, sims, weights):
-        picked.append({"file": row.file_name, "score": round(sim, 3), "text": row.text})
-        total += w / total_weight
-        if total >= top_p:
+    # Top-p: add chunks until their share reaches 0.9
+    total_sim = sum(1 - r.distance for r in rows)
+    result, share = [], 0
+    for r in rows:
+        sim = 1 - r.distance
+        result.append({"file": r.file_name,
+                        "score": round(sim, 3),
+                          "text": r.text})
+        share += sim / total_sim
+        if share >= top_p:
             break
-    return picked
+    return result
