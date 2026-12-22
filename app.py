@@ -13,7 +13,7 @@ Base.metadata.create_all(bind=engine)
 
 UPLOAD_DIR = Path("uploads")
 UPLOAD_DIR.mkdir(exist_ok=True)
-MAX_SIZE = 3 * 1024 * 1024                  
+MAX_SIZE = 3 * 1024 * 1024                  # 3 MB
 ALLOWED = (".txt", ".pdf", ".docx")
 
 
@@ -44,10 +44,10 @@ def upload(file: UploadFile, db: Session = Depends(get_db)):
 
     count = set_up_rag(db, text, name)
     path = UPLOAD_DIR / name
-    path.write_bytes(data)
     doc = model.UploadedDoc(filename=name, filepath=str(path), chunk_count=count)
     db.add(doc)
-    db.flush()                                       # gives the new row its id
+    db.commit()                                      # save before replying to the user
+    path.write_bytes(data)
     return {"id": doc.id, "filename": name, "chunks": count}
 
 
@@ -57,17 +57,22 @@ def update(doc_id: int, file: UploadFile, db: Session = Depends(get_db)):
     if not doc:
         raise HTTPException(404, "Document not found")
 
-    _, data, text = check_file(file)
+    name, data, text = check_file(file)
+    if Path(name).suffix.lower() != Path(doc.filename).suffix.lower():
+        raise HTTPException(400, "The new file must be the same type as the old one")
+
     count = set_up_rag(db, text, doc.filename)       # deletes old chunks, adds new ones
-    Path(doc.filepath).write_bytes(data)             # overwrite the saved copy
-    doc.chunk_count = count                          # update the existing row
+    doc.chunk_count = count
     doc.updated_at = datetime.now(timezone.utc)
+    db.commit()                                      # save before replying to the user
+    Path(doc.filepath).write_bytes(data)             # overwrite the saved copy
     return {"id": doc.id, "filename": doc.filename, "chunks": count, "message": "Document updated"}
 
 
 @app.get("/query/")
 def query(query: str, top_k: int = Query(5, ge=1, le=100),
           top_p: float = Query(0.9, gt=0, le=1),
+          file_name: str | None = None,
           db: Session = Depends(get_db)):
-    results = get_rag_response(db, query, top_k, top_p)
+    results = get_rag_response(db, query, top_k, top_p, file_name)
     return {"query": query, "count": len(results), "results": results}

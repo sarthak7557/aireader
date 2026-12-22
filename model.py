@@ -13,9 +13,9 @@ class UploadedDoc(Base):
     filename = Column(String, nullable=False)
     filepath = Column(String, nullable=False)
     chunk_count = Column(Integer)
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
-    updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc),
-                        onupdate=lambda: datetime.now(timezone.utc)) 
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    updated_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
 
 class Chunk(Base):
     __tablename__ = "chunks"
@@ -25,5 +25,3 @@ class Chunk(Base):
     chunk_index = Column(Integer)
     text = Column(Text)
     embedding = Column(Vector(384))        # all-MiniLM-L6-v2 gives 384 numbers
-
-    
