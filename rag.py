@@ -21,21 +21,17 @@ def read_text(name, data):
     return text.replace("\x00", "")        # PostgreSQL cannot store NUL characters
 
 
-def make_chunks(text, size=150, overlap=30):
-    # Pack sentences into chunks of up to 150 words; each chunk repeats the last 30 words
-    chunks, cur = [], []
-    step = size - overlap
-    for s in re.split(r'\n\s*\n|(?<=[.!?])\s+', text.strip()):
-        words = s.split()
-        for i in range(0, len(words), step):        # cut very long sentences into parts
-            part = words[i:i + step]
-            if len(cur) + len(part) > size:
-                chunks.append(" ".join(cur))
-                cur = cur[-overlap:]
-            cur.extend(part)
-    if cur:
-        chunks.append(" ".join(cur))
-    return chunks
+def make_chunks(txt:str, overlap:int=50) -> list[str]:
+    paragraphs = [p.strip() for p in txt.split("\n\n") if p.strip()]
+    if not paragraphs:
+        return[]
+
+    passage = [paragraphs[0]]
+    for idx in range(1, len(paragraphs)):
+        prev_trail = paragraphs[idx - 1][-overlap:] 
+        passage.append(prev_trail + "\n\n" + paragraphs[idx])
+    return passage
+
 
 
 def set_up_rag(db, text, file_name):
