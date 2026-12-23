@@ -11,26 +11,29 @@ embedder = SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2")
 
 
 def read_text(name, data):
-    # Turn the uploaded bytes into plain text based on the file type
+    # Turn the uploaded bytes into plain text, with a blank line between paragraphs
     if name.endswith(".pdf"):
-        text = "\n".join(page.get_text() for page in pymupdf.open(stream=data, filetype="pdf"))
+        pages = pymupdf.open(stream=data, filetype="pdf")
+        text = "\n\n".join(b[4] for page in pages for b in page.get_text("blocks") if b[6] == 0)
     elif name.endswith(".docx"):
-        text = "\n".join(p.text for p in docx.Document(io.BytesIO(data)).paragraphs)
+        text = "\n\n".join(p.text for p in docx.Document(io.BytesIO(data)).paragraphs)
     else:
         text = data.decode("utf-8")
     return text.replace("\x00", "")        # PostgreSQL cannot store NUL characters
 
 
-def make_chunks(txt:str, overlap:int=50) -> list[str]:
-    paragraphs = [p.strip() for p in txt.split("\n\n") if p.strip()]
-    if not paragraphs:
-        return[]
+def make_chunks(text, size=150, overlap=15):
+    # Split into paragraphs, and cut long ones into parts of 150 words
+    parts = []
+    for p in re.split(r"\n\s*\n", text):
+        words = p.split()
+        parts += [" ".join(words[i:i + size]) for i in range(0, len(words), size)]
 
-    passage = [paragraphs[0]]
-    for idx in range(1, len(paragraphs)):
-        prev_trail = paragraphs[idx - 1][-overlap:] 
-        passage.append(prev_trail + "\n\n" + paragraphs[idx])
-    return passage
+    # Start each chunk with the last 15 words of the previous part
+    chunks = parts[:1]
+    for prev, cur in zip(parts, parts[1:]):
+        chunks.append(" ".join(prev.split()[-overlap:]) + "\n\n" + cur)
+    return chunks
 
 
 
@@ -47,6 +50,8 @@ def get_rag_response(db, query, top_k=5, top_p=0.9, file_name=None):
     # Top-k: get the k closest chunks (from one file only, if file_name is given)
     distance = Chunk.embedding.cosine_distance(embedder.encode(query))
     q = db.query(Chunk.file_name, Chunk.text, distance.label("distance"))
+    rows = q.order_by(distance).limit(top_k).all()
+    rows = [r for r in rows if 1 - r.distance >= 0.3]      # drop chunks that are too weak
     if file_name:
         q = q.filter(Chunk.file_name == file_name)
     rows = q.order_by(distance).limit(top_k).all()

@@ -21,5 +21,7 @@ def chat(question: str, file_name: str | None = None, db: Session = Depends(get_
         print("LLM error:", e)                           # the real reason, for the terminal
         raise HTTPException(503, "The LLM is not available. Is Ollama running?")
 
+    
+    answer = [line.lstrip("*- ").strip() for line in answer.splitlines() if line.strip()]   # remove bullet points and whitespace
     sources = sorted({c["file"] for c in chunks})
     return {"question": question, "answer": answer, "sources": sources}

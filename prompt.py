@@ -12,7 +12,6 @@ Polite, clear and simple. No long introductions.
 
 # Format
 - Give the answer in 1 to 3 sentences, or in bullet points for a list.
-- End with the source, like this: Source: file name
 
 # Guardrails
 - Never guess or use outside knowledge.

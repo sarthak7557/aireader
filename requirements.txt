@@ -8,3 +8,6 @@ psycopg2-binary
 python-dotenv
 pymupdf
 python-docx
+ollama
+streamlit
+google-genai

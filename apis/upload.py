@@ -36,4 +36,4 @@ def upload(file: UploadFile, db: Session = Depends(get_db)):
         db.add(doc)
         db.commit()                                      # save before replying to the user
         path.write_bytes(data)
-        return {"id": doc.id, "filename": name, "chunks": count}
+        return {"id": doc.id, "filename": name, "chunks": count} 
