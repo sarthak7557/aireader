@@ -34,4 +34,3 @@ class Photo(Base):
     file_name = Column(String, index=True)
     page = Column(Integer)
     path = Column(String)
-    embedding = Column(Vector(512))        # clip-ViT-B-32 gives 512 numbers

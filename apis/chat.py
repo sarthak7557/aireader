@@ -31,11 +31,11 @@ def chat(question: str, file_name: str | None = None, history: list[str] = Body(
     question = complete_question(question, history)
     chunks = get_rag_response(db, question, top_k=3, file_name=file_name)
     chunks = [c for c in chunks if c["score"] >= chunks[0]["score"] - 0.1]      # keep only the strong matches
-    photos = find_photos(db, question, file_name=file_name)
-    if not chunks and not photos:
+    if not chunks:
         return {"question": question, "answer": ["I could not find this in the documents."],
                 "sources": [], "photos": []}
 
+    photos = find_photos(db, chunks)                     # photos whose captions were found
     try:
         answer = ask_llm(build_messages(question, chunks))
     except Exception as e:
@@ -44,5 +44,5 @@ def chat(question: str, file_name: str | None = None, history: list[str] = Body(
 
     answer = answer.split("\n\nSource:")[0]              # remove the source line if the model adds one
     answer = [line.lstrip("*- ").strip() for line in answer.splitlines() if line.strip()]
-    sources = sorted({c["file"] for c in chunks + photos})
+    sources = sorted({c["file"] for c in chunks})
     return {"question": question, "answer": answer, "sources": sources, "photos": photos}
