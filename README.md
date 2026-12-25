@@ -18,12 +18,7 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-Create a `.env` file:
-```
-DB_USER=
-DB_PASSWORD=
-DB_NAME=
-GEMINI_API_KEY=
+
 ```
 
 ## Run (two terminals)

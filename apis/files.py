@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from database import get_db
+from image import delete_photos
 from model import Chunk, UploadedDoc
 
 router = APIRouter(tags=["Files"])
@@ -24,7 +25,8 @@ def delete_file(doc_id: int, db: Session = Depends(get_db)):
 
     name, path = doc.filename, Path(doc.filepath)
     db.query(Chunk).filter(Chunk.file_name == name).delete()     # remove its chunks
+    delete_photos(db, name)                                      # remove its photos
     db.delete(doc)                                               # remove its row
-    db.commit()
+    db.commit()                                                  # save all the changes
     path.unlink(missing_ok=True)                                 # remove the saved file
     return {"message": f"{name} deleted"}

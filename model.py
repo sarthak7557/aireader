@@ -25,3 +25,12 @@ class Chunk(Base):
     chunk_index = Column(Integer)
     text = Column(Text)
     embedding = Column(Vector(384))        # all-MiniLM-L6-v2 gives 384 numbers
+
+class Photo(Base):
+    __tablename__ = "photos"
+
+    id = Column(Integer, primary_key=True)
+    file_name = Column(String, index=True)
+    page = Column(Integer)
+    path = Column(String)
+    embedding = Column(Vector(512))        # clip-ViT-B-32 gives 512 numbers

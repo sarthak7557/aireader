@@ -1,0 +1,9 @@
+removed old test file: final_test.txt
+0. Code check
+PASS  chat accepts history  ->  apis/chat.py
+PASS  LLM accepts photos  ->  llm.py
+PASS  page sends history  ->  ui.py
+PASS  files route exists  ->  apis/files.py
+
+1. Follow-up questions
+      Gemini is busy or its limit is reached, waiting 65 seconds...

@@ -22,6 +22,6 @@ def check_file(file: UploadFile):
         text = read_text(name.lower(), data)
     except Exception:
         raise HTTPException(400, "Could not read the file")
-    if not text.strip():
+    if not text.strip() and not name.lower().endswith(".pdf"):
         raise HTTPException(400, "No text found in the file")
     return name, data, text

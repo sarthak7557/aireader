@@ -6,6 +6,7 @@ from database import Base, engine
 Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title="AI Reader")
+
 app.include_router(upload.router)
 app.include_router(update.router)
 app.include_router(query.router)

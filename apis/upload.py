@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from apis.check_file import check_file
 from database import get_db
+from image import set_up_photos
 from model import UploadedDoc
 from rag import set_up_rag
 
@@ -31,9 +32,10 @@ def upload(file: UploadFile, db: Session = Depends(get_db)):
     with upload_lock:                                    # wait for any running upload to finish
         name = next_name(db, name)
         count = set_up_rag(db, text, name)
+        photos = set_up_photos(db, data, name)           # save the photos of the PDF
         path = UPLOAD_DIR / name
         doc = UploadedDoc(filename=name, filepath=str(path), chunk_count=count)
         db.add(doc)
         db.commit()                                      # save before replying to the user
         path.write_bytes(data)
-        return {"id": doc.id, "filename": name, "chunks": count} 
+        return {"id": doc.id, "filename": name, "chunks": count, "photos": photos}
