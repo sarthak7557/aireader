@@ -32,7 +32,7 @@ def upload(file: UploadFile, db: Session = Depends(get_db)):
     with upload_lock:                                    # wait for any running upload to finish
         name = next_name(db, name)
         count = set_up_rag(db, text, name)
-        photos = set_up_photos(db, data, name)           # save the photos of the PDF
+        photos = set_up_photos(db, data, name)
         path = UPLOAD_DIR / name
         doc = UploadedDoc(filename=name, filepath=str(path), chunk_count=count)
         db.add(doc)

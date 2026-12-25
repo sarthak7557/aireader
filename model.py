@@ -26,6 +26,7 @@ class Chunk(Base):
     text = Column(Text)
     embedding = Column(Vector(384))        # all-MiniLM-L6-v2 gives 384 numbers
 
+
 class Photo(Base):
     __tablename__ = "photos"
 

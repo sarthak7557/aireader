@@ -130,7 +130,7 @@ for old in api.get("/files/").json():                    # remove files left by 
 
 print("0. Code check", flush=True)
 check("chat accepts history", "requestBody" in paths.get("/chat/", {}).get("post", {}), "apis/chat.py")
-check("LLM accepts photos", "photos=()" in Path("llm.py").read_text(), "llm.py")
+check("everything runs locally", "genai" not in Path("llm.py").read_text(), "llm.py")
 check("page sends history", "json=history" in Path("ui.py").read_text(), "ui.py")
 check("files route exists", "/files/{doc_id}" in paths, "apis/files.py")
 

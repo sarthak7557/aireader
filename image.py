@@ -1,11 +1,14 @@
 import io
+import re
 from pathlib import Path
 
 import pymupdf
 from PIL import Image
 from sentence_transformers import SentenceTransformer
+from transformers import BlipForConditionalGeneration, BlipProcessor
 
-from model import Photo
+from model import Chunk, Photo
+from rag import embedder
 
 PHOTO_DIR = Path("photos")
 PHOTO_DIR.mkdir(exist_ok=True)
@@ -35,6 +38,18 @@ def delete_photos(db, file_name):
     rows.delete()
 
 
+def describe_photos(photos):
+    # Write a short caption for each photo with BLIP; it leaves the memory when this function ends
+    name = "Salesforce/blip-image-captioning-base"
+    processor = BlipProcessor.from_pretrained(name)
+    model = BlipForConditionalGeneration.from_pretrained(name)
+    captions = []
+    for photo in photos:
+        output = model.generate(**processor(images=photo, return_tensors="pt"), max_new_tokens=30)
+        captions.append(processor.decode(output[0], skip_special_tokens=True))
+    return captions
+
+
 def set_up_photos(db, data, file_name):
     # Save each photo in the photos folder and its embedding in the database
     delete_photos(db, file_name)
@@ -46,12 +61,26 @@ def set_up_photos(db, data, file_name):
         path = PHOTO_DIR / f"{file_name}_{n}.jpg"
         photo.save(path)
         db.add(Photo(file_name=file_name, page=page, path=str(path), embedding=vector))
+
+    # Save each caption as a normal text chunk, so the usual search can find it
+    texts = [f"Photo on page {page}: {caption}"
+             for (page, _), caption in zip(photos, describe_photos([photo for _, photo in photos]))]
+    for n, (text, vector) in enumerate(zip(texts, embedder.encode(texts))):
+        db.add(Chunk(file_name=file_name, chunk_index=1000 + n, text=text, embedding=vector))
     return len(photos)
+
+
+def photo_phrase(question):
+    # CLIP learned from captions, so turn "show me an insect" into "a photo of an insect"
+    phrase = re.sub(r"^(please )?(show|find|give)( me)? ", "", question, flags=re.I)
+    if phrase == question or re.search(r"photo|picture|image", phrase, re.I):
+        return phrase
+    return f"a photo of {phrase}"
 
 
 def find_photos(db, query, top_k=3, min_score=0.23, file_name=None):
     # Find the photos closest in meaning to the text
-    distance = Photo.embedding.cosine_distance(clip.encode(query))
+    distance = Photo.embedding.cosine_distance(clip.encode(photo_phrase(query)))
     q = db.query(Photo.file_name, Photo.page, Photo.path, distance.label("distance"))
     if file_name:
         q = q.filter(Photo.file_name == file_name)

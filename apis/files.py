@@ -27,6 +27,6 @@ def delete_file(doc_id: int, db: Session = Depends(get_db)):
     db.query(Chunk).filter(Chunk.file_name == name).delete()     # remove its chunks
     delete_photos(db, name)                                      # remove its photos
     db.delete(doc)                                               # remove its row
-    db.commit()                                                  # save all the changes
+    db.commit()
     path.unlink(missing_ok=True)                                 # remove the saved file
     return {"message": f"{name} deleted"}

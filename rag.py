@@ -36,11 +36,11 @@ def make_chunks(text, size=150, overlap=15):
     return chunks
 
 
-
 def set_up_rag(db, text, file_name):
+    # Delete the old chunks of this file, then save the new ones with their embeddings
     chunks = make_chunks(text)
     vectors = embedder.encode(chunks)
-    db.query(Chunk).filter(Chunk.file_name == file_name).delete()     # remove old chunks if re-uploaded
+    db.query(Chunk).filter(Chunk.file_name == file_name).delete()
     db.add_all([Chunk(file_name=file_name, chunk_index=i, text=c, embedding=v)
                 for i, (c, v) in enumerate(zip(chunks, vectors))])
     return len(chunks)
@@ -50,8 +50,6 @@ def get_rag_response(db, query, top_k=5, top_p=0.9, file_name=None):
     # Top-k: get the k closest chunks (from one file only, if file_name is given)
     distance = Chunk.embedding.cosine_distance(embedder.encode(query))
     q = db.query(Chunk.file_name, Chunk.text, distance.label("distance"))
-    rows = q.order_by(distance).limit(top_k).all()
-    rows = [r for r in rows if 1 - r.distance >= 0.3]      # drop chunks that are too weak
     if file_name:
         q = q.filter(Chunk.file_name == file_name)
     rows = q.order_by(distance).limit(top_k).all()
