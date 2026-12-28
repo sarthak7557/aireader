@@ -1,66 +1,44 @@
-import io
 import re
 
-import docx
-import pymupdf
 from sentence_transformers import SentenceTransformer
 
-from model import Chunk
+from model import Document, PageChunk
+from reader import read_pages
 
+SIZE = 150                                 # words in one chunk
 embedder = SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2")
 
-
-def read_text(name, data):
-    # Turn the uploaded bytes into plain text, with a blank line between paragraphs
-    if name.endswith(".pdf"):
-        pages = pymupdf.open(stream=data, filetype="pdf")
-        text = "\n\n".join(b[4] for page in pages for b in page.get_text("blocks") if b[6] == 0)
-    elif name.endswith(".docx"):
-        text = "\n\n".join(p.text for p in docx.Document(io.BytesIO(data)).paragraphs)
-    else:
-        text = data.decode("utf-8")
-    return text.replace("\x00", "")        # PostgreSQL cannot store NUL characters
+# Finds "Figure A.2", "Table B.9" or "page 16" in a question
+EXACT = re.compile(r"\b(figure|table|page)\s+([a-z]?\.?\d[\d.]*)", re.I)
 
 
-def make_chunks(text, size=150, overlap=15):
-    # Split into paragraphs, and cut long ones into parts of 150 words
+def save_pages(db, doc, path):
+    # Cut every page into chunks and save them with their numbers
     parts = []
-    for p in re.split(r"\n\s*\n", text):
-        words = p.split()
-        parts += [" ".join(words[i:i + size]) for i in range(0, len(words), size)]
-
-    # Start each chunk with the last 15 words of the previous part
-    chunks = parts[:1]
-    for prev, cur in zip(parts, parts[1:]):
-        chunks.append(" ".join(prev.split()[-overlap:]) + "\n\n" + cur)
-    return chunks
+    for page, text in read_pages(path):
+        words = text.split()
+        parts += [(page, " ".join(words[i:i + SIZE])) for i in range(0, len(words), SIZE)]
+    vectors = embedder.encode([text for _, text in parts])
+    db.add_all(PageChunk(doc_id=doc.id, page=p, text=t, embedding=v) for (p, t), v in zip(parts, vectors))
+    return len(parts)
 
 
-def set_up_rag(db, text, file_name):
-    # Delete the old chunks of this file, then save the new ones with their embeddings
-    chunks = make_chunks(text)
-    vectors = embedder.encode(chunks)
-    db.query(Chunk).filter(Chunk.file_name == file_name).delete()
-    db.add_all([Chunk(file_name=file_name, chunk_index=i, text=c, embedding=v)
-                for i, (c, v) in enumerate(zip(chunks, vectors))])
-    return len(chunks)
-
-
-def get_rag_response(db, query, top_k=5, top_p=0.9, file_name=None):
-    # Top-k: get the k closest chunks (from one file only, if file_name is given)
-    distance = Chunk.embedding.cosine_distance(embedder.encode(query))
-    q = db.query(Chunk.file_name, Chunk.text, distance.label("distance"))
+def search(db, question, file_name=None, limit=4):
+    # Return the best chunks, as (chunk, file name)
+    rows = db.query(PageChunk, Document.name).join(Document, PageChunk.doc_id == Document.id)
     if file_name:
-        q = q.filter(Chunk.file_name == file_name)
-    rows = q.order_by(distance).limit(top_k).all()
+        rows = rows.filter(Document.name == file_name)
+    rows = rows.order_by(PageChunk.embedding.cosine_distance(embedder.encode(question)))
 
-    # Top-p: add chunks until their share of the total similarity reaches p
-    total_sim = sum(max(1 - r.distance, 0) for r in rows) or 1
-    result, share = [], 0
-    for r in rows:
-        sim = 1 - r.distance
-        result.append({"file": r.file_name, "score": round(sim, 3), "text": r.text})
-        share += max(sim, 0) / total_sim
-        if share >= top_p:
-            break
-    return result
+    exact = EXACT.search(question)
+    if exact:
+        kind, number = exact[1].title(), exact[2].strip(".").upper()
+        if kind == "Page":
+            found = rows.filter(PageChunk.page == int(number)).limit(limit).all() if number.isdigit() else []
+        else:                              # its title first, then any page that mentions it
+            name = f"{kind} {re.escape(number)}"
+            found = (rows.filter(PageChunk.text.op("~")(name + " [A-Z]")).limit(limit).all()
+                     or rows.filter(PageChunk.text.op("~")(name + r"(?!\.?\d)")).limit(limit).all())
+        if found:
+            return found
+    return rows.limit(limit).all()

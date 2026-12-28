@@ -1,36 +1,21 @@
-from datetime import datetime, timezone
-
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import Column, DateTime, Integer, String, Text
+from sqlalchemy import Column, ForeignKey, Integer, String, Text
 
 from database import Base
 
 
-class UploadedDoc(Base):
-    __tablename__ = "uploaded_doc"
+class Document(Base):
+    __tablename__ = "documents"
 
     id = Column(Integer, primary_key=True)
-    filename = Column(String, nullable=False)
-    filepath = Column(String, nullable=False)
-    chunk_count = Column(Integer)
-    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
-    updated_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    name = Column(String, unique=True)
 
 
-class Chunk(Base):
-    __tablename__ = "chunks"
+class PageChunk(Base):
+    __tablename__ = "page_chunks"
 
     id = Column(Integer, primary_key=True)
-    file_name = Column(String, index=True)
-    chunk_index = Column(Integer)
+    doc_id = Column(Integer, ForeignKey("documents.id", ondelete="CASCADE"), index=True)
+    page = Column(Integer)
     text = Column(Text)
     embedding = Column(Vector(384))        # all-MiniLM-L6-v2 gives 384 numbers
-
-
-class Photo(Base):
-    __tablename__ = "photos"
-
-    id = Column(Integer, primary_key=True)
-    file_name = Column(String, index=True)
-    page = Column(Integer)
-    path = Column(String)

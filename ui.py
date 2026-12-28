@@ -1,42 +1,43 @@
 import httpx
 import streamlit as st
 
-API_URL = "http://127.0.0.1:8000/chat/"
-
-
-def show(role, text, photos):
-    # Show one message, with its photos below the text
-    with st.chat_message(role):
-        st.markdown(text)
-        for photo in photos:
-            st.image(photo["path"], width=350, caption=f"{photo['file']}, page {photo['page']} (score {photo['score']})")
-
-
+api = httpx.Client(base_url="http://127.0.0.1:8000", timeout=1800)
+messages = st.session_state.setdefault("messages", [])
 st.title("AI Reader")
 
-# Keep the old messages, because Streamlit runs this file again on every action
-messages = st.session_state.setdefault("messages", [])
+with st.sidebar.form("upload", clear_on_submit=True):
+    file = st.file_uploader("Add any file")
+    if st.form_submit_button("Upload") and file:
+        with st.spinner("Reading the file..."):
+            reply = api.post("/files/", files={"file": (file.name, file.getvalue())})
+        if reply.is_success:
+            st.session_state["file"] = reply.json()["name"]
+        else:
+            st.error(reply.json().get("detail"))
+
+names = ["All files"] + [f["name"] for f in api.get("/files/").json()]
+chosen = st.sidebar.selectbox("Ask about", names, key="file")
+
+
+def show(question, data):
+    # Show one question with its answer, its source and the page
+    st.chat_message("user").write(question)
+    with st.chat_message("assistant"):
+        st.write(data["answer"])
+        st.caption("Source: " + "; ".join(data["sources"]))
+        if data["picture"]:
+            st.image(api.get(data["picture"]).content, width=500)
+
+
 for message in messages:
     show(*message)
 
-question = st.chat_input("Ask a question")
-if question:
-    show("user", question, [])
-    photos = []
+if question := st.chat_input("Ask a question"):
+    params = {"question": question, "last_question": messages[-1][0] if messages else ""}
+    if chosen != "All files":
+        params["file_name"] = chosen
     with st.spinner("Thinking..."):
-        try:
-            history = [f"{role}: {text}" for role, text, _ in messages[-6:]]      # the last 3 questions and answers
-            response = httpx.post(API_URL, params={"question": question}, json=history, timeout=300)
-            response.raise_for_status()
-            data = response.json()
-            answer = data["answer"]
-            photos = data.get("photos", [])
-            if isinstance(answer, list):                 # the API may return a list of lines
-                answer = "\n\n".join(answer)
-            if data.get("sources"):
-                answer += "\n\n*Source: " + ", ".join(data["sources"]) + "*"
-        except httpx.HTTPError as e:
-            answer = f"Error: {e}"
-
-    show("assistant", answer, photos)
-    messages += [("user", question, []), ("assistant", answer, photos)]
+        reply = api.post("/chat/", params=params)
+    data = reply.json() if reply.is_success else {"answer": f"Error: {reply.text}", "sources": [], "picture": None}
+    messages.append((question, data))
+    show(question, data)
